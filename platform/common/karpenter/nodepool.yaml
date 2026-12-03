@@ -65,8 +65,17 @@ spec:
         schedule: "0 9 * * mon-fri"
         duration: 9h
 
+  # The spend ceiling. Karpenter stops launching nodes once its nodes add up to
+  # this, about $0.75/hour of on-demand at most, and pods past it stay Pending
+  # instead of costing money. Was 200 vCPU, which could bill ~$9/hour before
+  # anyone looked.
+  #
+  # Deliberately below peak demand: KEDA allows 20 inventory pods at 1 vCPU each
+  # plus 20 frontend at 0.5, so a load test will hit this. Pending pods with
+  # "all available instance types exceed limits" in the events mean the
+  # ceiling worked. Raise it per environment for real traffic.
   limits:
-    cpu: "200"
-    memory: 400Gi
+    cpu: "16"
+    memory: 64Gi
 
   weight: 10
