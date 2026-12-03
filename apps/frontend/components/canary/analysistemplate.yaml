@@ -1,0 +1,62 @@
+# Runs between canary steps. A failure aborts the rollout and shifts all traffic
+# back to stable — no human required.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: frontend-canary
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  args:
+    - name: canary-service
+    - name: namespace
+
+  metrics:
+    - name: error-rate
+      # Give the canary pods time to start serving before measuring; otherwise
+      # the first sample is always "no data".
+      initialDelay: 60s
+      # Five measurements a minute apart. One bad sample is noise, three are a
+      # pattern — which is why failureLimit is not zero.
+      interval: 60s
+      count: 5
+      failureLimit: 2
+      # A query that returns nothing is an ERROR, not a pass. Without a low
+      # limit here, a canary receiving zero traffic sails through every check
+      # and gets promoted on no evidence at all.
+      consecutiveErrorLimit: 1
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+          # Deliberately no clamp_min on the denominator. Guarding against
+          # divide-by-zero would turn "no traffic" into a passing 0/1 instead of
+          # the empty result that correctly registers as an error.
+          query: |
+            sum(rate(http_requests_total{
+              namespace="{{args.namespace}}",
+              job="{{args.canary-service}}",
+              status_code=~"5.."
+            }[2m]))
+            /
+            sum(rate(http_requests_total{
+              namespace="{{args.namespace}}",
+              job="{{args.canary-service}}"
+            }[2m]))
+      successCondition: result[0] <= 0.01
+
+    - name: p95-latency
+      initialDelay: 60s
+      interval: 60s
+      count: 5
+      failureLimit: 2
+      consecutiveErrorLimit: 1
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+          query: |
+            histogram_quantile(0.95, sum by (le) (rate(
+              http_request_duration_seconds_bucket{
+                namespace="{{args.namespace}}",
+                job="{{args.canary-service}}"
+              }[2m])))
+      successCondition: result[0] <= 0.5

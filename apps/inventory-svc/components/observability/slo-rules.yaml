@@ -1,0 +1,240 @@
+# SLOs for inventory-svc, implementing doc/slo-inventory-svc.md.
+#
+#   Availability  99.9% over 30 days   GET /cars, GET /cars/:id
+#   Latency       99% under 300ms      same routes
+#
+# No namespace selector appears below: enforcedNamespaceLabel injects one scoped
+# to the namespace this object lives in, so the same rules serve dev and prod.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: inventory-svc-slo
+  labels:
+    app: inventory-svc
+    release: kube-prometheus-stack
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  groups:
+    # ---------------------------------------------------------------------
+    # SLIs, recorded once so alerts and dashboards cannot drift apart
+    # ---------------------------------------------------------------------
+    - name: inventory-svc.sli
+      interval: 30s
+      rules:
+        # Availability: the fraction of requests that FAILED. Recorded as the
+        # error ratio rather than the success ratio because burn-rate maths
+        # works on error budget consumed.
+        - record: sli:inventory_svc_availability_errors:ratio_rate5m
+          expr: |
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[5m]))
+            /
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[5m]))
+
+        - record: sli:inventory_svc_availability_errors:ratio_rate30m
+          expr: |
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[30m]))
+            /
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[30m]))
+
+        - record: sli:inventory_svc_availability_errors:ratio_rate1h
+          expr: |
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[1h]))
+            /
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[1h]))
+
+        - record: sli:inventory_svc_availability_errors:ratio_rate6h
+          expr: |
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[6h]))
+            /
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[6h]))
+
+        - record: sli:inventory_svc_availability_errors:ratio_rate1d
+          expr: |
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[1d]))
+            /
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[1d]))
+
+        - record: sli:inventory_svc_availability_errors:ratio_rate3d
+          expr: |
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[3d]))
+            /
+            sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[3d]))
+
+        # Latency: the fraction of requests SLOWER than 300ms. The le="0.3"
+        # bucket is cumulative, so this is 1 minus (fast / total).
+        - record: sli:inventory_svc_latency_errors:ratio_rate5m
+          expr: |
+            1 - (
+              sum(rate(http_request_duration_seconds_bucket{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", le="0.3"}[5m]))
+              /
+              sum(rate(http_request_duration_seconds_count{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[5m]))
+            )
+
+        - record: sli:inventory_svc_latency_errors:ratio_rate1h
+          expr: |
+            1 - (
+              sum(rate(http_request_duration_seconds_bucket{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", le="0.3"}[1h]))
+              /
+              sum(rate(http_request_duration_seconds_count{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[1h]))
+            )
+
+        - record: sli:inventory_svc_latency_errors:ratio_rate6h
+          expr: |
+            1 - (
+              sum(rate(http_request_duration_seconds_bucket{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", le="0.3"}[6h]))
+              /
+              sum(rate(http_request_duration_seconds_count{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[6h]))
+            )
+
+        # Error budget remaining, as a fraction of the 30-day allowance. This is
+        # the number to put on a dashboard and in front of a product owner.
+        - record: slo:inventory_svc_availability:error_budget_remaining_ratio
+          expr: |
+            1 - (
+              sum(increase(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[30d]))
+              /
+              sum(increase(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[30d]))
+            ) / 0.001
+
+    # ---------------------------------------------------------------------
+    # Burn-rate alerts
+    #
+    # Two windows per severity. The long window says the budget is genuinely
+    # burning; the short window says it is STILL burning right now. Requiring
+    # both is what stops an alert firing for an hour after a two-minute blip has
+    # already resolved itself.
+    #
+    # Thresholds are burn-rate multiples of the 0.1% error budget:
+    #   14.4x  consumes 2% of a 30-day budget in 1 hour   -> page
+    #    6x    consumes 5% in 6 hours                     -> page
+    #    3x    consumes 10% in 1 day                      -> ticket
+    #    1x    consumes 10% in 3 days                     -> ticket
+    # ---------------------------------------------------------------------
+    - name: inventory-svc.slo.availability
+      rules:
+        - alert: InventorySvcAvailabilityBudgetBurnFast
+          expr: |
+            sli:inventory_svc_availability_errors:ratio_rate1h > (14.4 * 0.001)
+            and
+            sli:inventory_svc_availability_errors:ratio_rate5m > (14.4 * 0.001)
+          for: 2m
+          labels:
+            severity: critical
+            service: inventory-svc
+            slo: availability
+          annotations:
+            summary: "inventory-svc is burning its availability budget 14.4x too fast"
+            description: >-
+              At this rate 2% of the 30-day error budget is consumed every hour.
+              Current 1h error ratio {{ $value | humanizePercentage }}.
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcAvailabilityBudgetBurnFast.md
+
+        - alert: InventorySvcAvailabilityBudgetBurnModerate
+          expr: |
+            sli:inventory_svc_availability_errors:ratio_rate6h > (6 * 0.001)
+            and
+            sli:inventory_svc_availability_errors:ratio_rate30m > (6 * 0.001)
+          for: 15m
+          labels:
+            severity: critical
+            service: inventory-svc
+            slo: availability
+          annotations:
+            summary: "inventory-svc is burning its availability budget 6x too fast"
+            description: >-
+              5% of the 30-day error budget every 6 hours. Current 6h error ratio
+              {{ $value | humanizePercentage }}.
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcAvailabilityBudgetBurnFast.md
+
+        - alert: InventorySvcAvailabilityBudgetBurnSlow
+          expr: |
+            sli:inventory_svc_availability_errors:ratio_rate1d > (3 * 0.001)
+            and
+            sli:inventory_svc_availability_errors:ratio_rate1h > (3 * 0.001)
+          for: 1h
+          labels:
+            severity: warning
+            service: inventory-svc
+            slo: availability
+          annotations:
+            summary: "inventory-svc availability budget burning 3x too fast"
+            description: >-
+              10% of the 30-day budget per day. Not urgent, but it will breach
+              the SLO if it continues. Raise a ticket.
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcAvailabilityBudgetBurnFast.md
+
+    - name: inventory-svc.slo.latency
+      rules:
+        - alert: InventorySvcLatencyBudgetBurnFast
+          expr: |
+            sli:inventory_svc_latency_errors:ratio_rate1h > (14.4 * 0.01)
+            and
+            sli:inventory_svc_latency_errors:ratio_rate5m > (14.4 * 0.01)
+          for: 2m
+          labels:
+            severity: critical
+            service: inventory-svc
+            slo: latency
+          annotations:
+            summary: "inventory-svc is burning its latency budget 14.4x too fast"
+            description: >-
+              More than 14% of requests are slower than 300ms. Budget allows 1%.
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcLatencyBudgetBurnFast.md
+
+        - alert: InventorySvcLatencyBudgetBurnModerate
+          expr: |
+            sli:inventory_svc_latency_errors:ratio_rate6h > (6 * 0.01)
+            and
+            sli:inventory_svc_latency_errors:ratio_rate1h > (6 * 0.01)
+          for: 15m
+          labels:
+            severity: warning
+            service: inventory-svc
+            slo: latency
+          annotations:
+            summary: "inventory-svc latency budget burning 6x too fast"
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcLatencyBudgetBurnFast.md
+
+    # ---------------------------------------------------------------------
+    # Cause-based alerts. These say WHY, where the SLO alerts say WHETHER
+    # USERS ARE AFFECTED. Both are useful; only the SLO ones should page.
+    # ---------------------------------------------------------------------
+    - name: inventory-svc.health
+      rules:
+        - alert: InventorySvcNoReplicasAvailable
+          expr: kube_deployment_status_replicas_available{deployment="inventory-svc"} < 1
+          for: 5m
+          labels:
+            severity: critical
+            service: inventory-svc
+          annotations:
+            summary: "inventory-svc has no available replicas"
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcNoReplicasAvailable.md
+
+        - alert: InventorySvcPodRestarting
+          expr: increase(kube_pod_container_status_restarts_total{container="inventory-svc"}[15m]) > 2
+          for: 5m
+          labels:
+            severity: warning
+            service: inventory-svc
+          annotations:
+            summary: "inventory-svc is restarting repeatedly"
+            description: "More than two restarts in 15 minutes. Check logs, probes and DB readiness."
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcPodRestarting.md
+
+        - alert: InventorySvcDatabaseConnectionsHigh
+          expr: |
+            sum(kube_deployment_status_replicas_available{deployment="inventory-svc"}) * 5
+            > 80
+          for: 10m
+          labels:
+            severity: warning
+            service: inventory-svc
+          annotations:
+            summary: "inventory-svc replica count is approaching the database connection ceiling"
+            description: >-
+              Replicas multiplied by the pinned Prisma connection_limit is nearing
+              the instance's max_connections. Scaling further will exhaust the
+              pool and fail every pod, not just the new ones.
+            runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcDatabaseConnectionsHigh.md

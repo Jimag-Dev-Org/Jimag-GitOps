@@ -1,0 +1,15 @@
+# Production runs a larger database, so the connection-pool ceiling is higher.
+#
+#   db.t4g.medium ~ 450 max_connections
+#   (450 - 10 reserved) / 5 connection_limit / 2 canary surge ≈ 44
+#
+# Capped well below that at 20: node capacity and blast radius matter more than
+# the theoretical maximum, and the cap exists to prevent an outage rather than
+# to be reached.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: inventory-svc
+spec:
+  minReplicaCount: 3
+  maxReplicaCount: 20

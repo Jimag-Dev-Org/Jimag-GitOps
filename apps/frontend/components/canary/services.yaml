@@ -1,0 +1,38 @@
+# Argo Rollouts needs two Services to describe a canary: one selecting the
+# stable ReplicaSet, one selecting the canary. It writes the pod-template-hash
+# into each selector itself — do not add one here.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-canary
+  labels:
+    app: frontend
+    role: canary
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-stable
+  labels:
+    app: frontend
+    role: stable
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  type: ClusterIP
+  selector:
+    app: frontend
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

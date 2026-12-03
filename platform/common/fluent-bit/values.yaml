@@ -1,0 +1,35 @@
+# Container logs to CloudWatch. The applications write JSON to stdout and never
+# to files — see inventory-svc/doc/logging-inventory-svc.md.
+
+cloudWatchLogs:
+  enabled: true
+  # Log group and region are injected per environment.
+  autoCreateGroup: false
+  logRetentionDays: 30
+  logStreamPrefix: "fluentbit-"
+  # Parse the JSON the applications emit so CloudWatch Insights can query
+  # fields directly rather than treating each line as opaque text.
+  logKey: log
+
+firehose:
+  enabled: false
+kinesis:
+  enabled: false
+elasticsearch:
+  enabled: false
+
+serviceAccount:
+  create: true
+  name: fluent-bit
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+tolerations:
+  # A log shipper must run on every node, including tainted ones — the logs
+  # from a node you cannot schedule to are usually the ones you need.
+  - operator: Exists

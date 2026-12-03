@@ -1,0 +1,36 @@
+# Platform add-ons. Broad cluster permissions, narrow source.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Cluster add-ons — ingress, secrets, observability, autoscaling, delivery
+
+  # Only this repository and the upstream chart repositories it references.
+  sourceRepos:
+    - https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    - https://charts.external-secrets.io
+    - https://prometheus-community.github.io/helm-charts
+    - https://kubernetes-sigs.github.io/metrics-server/
+    - https://argoproj.github.io/argo-helm
+    - https://kedacore.github.io/charts
+    - https://aws.github.io/eks-charts
+    - https://kubernetes.github.io/ingress-nginx
+    - https://charts.jetstack.io
+    - public.ecr.aws/karpenter
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: '*'
+
+  # Add-ons legitimately create cluster-scoped objects — CRDs, ClusterRoles,
+  # webhooks. This is why they are a separate project from the applications.
+  clusterResourceWhitelist:
+    - group: '*'
+      kind: '*'
+  namespaceResourceWhitelist:
+    - group: '*'
+      kind: '*'

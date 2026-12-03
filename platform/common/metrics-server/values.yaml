@@ -1,0 +1,12 @@
+args:
+  # EKS nodes register with an internal IP; the default preference order tries
+  # hostname first and times out.
+  - --kubelet-preferred-address-types=InternalIP
+  - --kubelet-use-node-status-port
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi

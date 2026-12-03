@@ -1,0 +1,48 @@
+# How the nodes are built. Role, subnets and security groups come from
+# Terraform via tags rather than being listed here.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  # AL2023 is the current default; AL2 reaches end of support and its node
+  # bootstrap differs, which is one of the things the community EKS module
+  # exists to handle.
+  amiFamily: AL2023
+
+  amiSelectorTerms:
+    - alias: al2023@latest
+
+  # Discovery by tag, applied by modules/network. Listing subnet IDs here would
+  # mean editing this file every time the network changes.
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: jimag-eks
+
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: jimag-eks
+
+  role: jimag-karpenter-node
+
+  # Encrypted, right-sized, and gp3 rather than the gp2 default — same price,
+  # more baseline throughput.
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 50Gi
+        volumeType: gp3
+        encrypted: true
+        deleteOnTermination: true
+
+  metadataOptions:
+    # IMDSv2 required, and a hop limit of 1 so a container cannot reach the
+    # instance metadata endpoint through the pod network.
+    httpEndpoint: enabled
+    httpTokens: required
+    httpPutResponseHopLimit: 1
+
+  tags:
+    ManagedBy: karpenter

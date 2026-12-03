@@ -1,11 +1,20 @@
+# One Ingress, two backends.
+#
+# The API had no path at all previously, so the browser could not reach it —
+# only server components could, over cluster DNS. `/api` is listed first because
+# nginx matches the most specific prefix, but ordering here makes the intent
+# obvious to a reader.
+#
+# inventory-svc already serves under the `api` global prefix, so no rewrite
+# annotation is needed: /api/cars arrives at the service as /api/cars.
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: frontend
-  namespace: dev
+  name: jimag
   annotations:
-    argocd.argoproj.io/sync-wave: "4"
-    cert-manager.io/cluster-issuer: letsencrypt-prod
+    argocd.argoproj.io/sync-wave: "5"
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
 spec:
   ingressClassName: nginx
   tls:
@@ -16,6 +25,13 @@ spec:
     - host: dev.jimagcars.com
       http:
         paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: inventory-svc
+                port:
+                  number: 80
           - path: /
             pathType: Prefix
             backend:

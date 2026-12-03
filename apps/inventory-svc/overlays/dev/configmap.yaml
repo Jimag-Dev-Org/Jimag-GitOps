@@ -2,16 +2,13 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: inventory-svc-config
-  namespace: dev
   annotations:
-    argocd.argoproj.io/sync-wave: "2"
+    argocd.argoproj.io/sync-wave: "1"
 data:
-  NODE_ENV: "development"
+  NODE_ENV: "production"
   AWS_REGION: "us-east-1"
   S3_BUCKET: "jimag-dev-car-images"
-
-  # Temporary dev value if using public S3 object URLs
   PUBLIC_IMAGE_BASE: "https://jimag-dev-car-images.s3.us-east-1.amazonaws.com"
-
-  # Optional depending on how browser calls backend
-  CORS_ORIGINS: "http://localhost:3000"
+  # Same-origin: the browser reaches both the frontend and the API through one
+  # Ingress, so no cross-origin request is made in normal operation.
+  CORS_ORIGINS: "https://dev.jimagcars.com"

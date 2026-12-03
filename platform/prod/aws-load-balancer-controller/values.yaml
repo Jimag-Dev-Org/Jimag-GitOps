@@ -1,0 +1,19 @@
+# Production only. Turns Ingress resources into ALBs terminating ACM
+# certificates. Cluster name and IRSA role are injected per environment.
+replicaCount: 2
+
+serviceAccount:
+  create: true
+  name: aws-load-balancer-controller
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    release: kube-prometheus-stack

@@ -1,0 +1,11 @@
+# With a Rollout in play the autoscaler has to target it. Left pointing at the
+# Deployment, KEDA would scale a workload that Argo Rollouts holds at zero.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: frontend
+spec:
+  scaleTargetRef:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    name: frontend

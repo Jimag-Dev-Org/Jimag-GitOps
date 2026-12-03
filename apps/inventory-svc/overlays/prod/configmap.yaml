@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: inventory-svc-config
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  NODE_ENV: "production"
+  AWS_REGION: "us-east-1"
+  S3_BUCKET: "jimag-prod-car-images"
+  PUBLIC_IMAGE_BASE: "https://jimag-prod-car-images.s3.us-east-1.amazonaws.com"
+  CORS_ORIGINS: "https://jimagcars.com,https://www.jimagcars.com"

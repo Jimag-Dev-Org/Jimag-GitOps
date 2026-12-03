@@ -1,0 +1,61 @@
+# RPS primary, CPU floor — the same shape as inventory-svc, now that the
+# frontend exposes /metrics with matching metric names and labels.
+#
+# Getting there needed explicit instrumentation rather than middleware: Next.js
+# 14.2 runs middleware on the Edge runtime, where prom-client cannot run, and
+# instrumentation.ts fires once at startup rather than per request. lib/metrics.ts
+# wraps the data fetch in each server component instead.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: frontend
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  scaleTargetRef:
+    name: frontend
+
+  pollingInterval: 15
+  cooldownPeriod: 300
+
+  minReplicaCount: 2
+  # The frontend holds no database connections, so this is bounded by node
+  # capacity rather than by the connection pool.
+  maxReplicaCount: 10
+
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 30
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+
+  triggers:
+    # Primary. SSR is partly CPU-bound, but RPS is the unit the SLO is written
+    # in, so trigger and error budget stay in the same terms.
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        metricName: frontend_requests_per_second
+        # Not yet measured against a pod under load — inventory-svc's figure was
+        # measured, this one is inherited from it pending the Phase 5 run in
+        # kind. Marked so nobody mistakes it for a derived number.
+        threshold: "70"
+        query: |
+          sum(rate(http_requests_total{namespace="dev", job="frontend"}[2m]))
+
+    # Floor, not a primary.
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "80"

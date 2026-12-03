@@ -1,0 +1,17 @@
+# ArgoCD treats an OCI Helm registry differently from an HTTP chart repo and
+# will not pull from one unless it is registered with enableOCI. No credentials:
+# the Karpenter registry is public.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: karpenter-oci
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+stringData:
+  name: karpenter
+  type: helm
+  url: public.ecr.aws/karpenter
+  enableOCI: "true"

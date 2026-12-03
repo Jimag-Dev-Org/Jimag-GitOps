@@ -1,0 +1,64 @@
+# The frontend ships as a canary rather than a rolling update.
+#
+# Traffic shifts in steps with an analysis between each. A failed analysis aborts
+# and shifts everything back to stable automatically.
+#
+# dev runs this without trafficRouting: weight is approximated by replica count.
+# The steps, the analysis, the abort and the promotion all behave identically —
+# only the traffic split differs. prod adds trafficRouting.alb, which is the one
+# part that cannot be exercised outside AWS.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: frontend
+  labels:
+    app: frontend
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  # Owned by KEDA. Present so a first apply has a value.
+  replicas: 2
+  revisionHistoryLimit: 5
+
+  selector:
+    matchLabels:
+      app: frontend
+
+  # Reuses the pod template from base/deployment.yaml verbatim — the kustomize
+  # patch below copies it in, so probes, resources and securityContext are not
+  # duplicated here.
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
+    scaleDown: never
+
+  strategy:
+    canary:
+      canaryService: frontend-canary
+      stableService: frontend-stable
+
+      # Keep the old ReplicaSet warm for ten minutes after promotion so an abort
+      # is instant rather than a cold start.
+      scaleDownDelaySeconds: 600
+
+      analysis:
+        templates:
+          - templateName: frontend-canary
+        args:
+          - name: canary-service
+            value: frontend-canary
+          - name: namespace
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.namespace
+        # Analysis starts at step 2, after the first weight has been applied and
+        # has had time to produce samples.
+        startingStep: 2
+
+      steps:
+        - setWeight: 20
+        - pause: { duration: 2m }
+        - setWeight: 50
+        - pause: { duration: 2m }
+        - setWeight: 100

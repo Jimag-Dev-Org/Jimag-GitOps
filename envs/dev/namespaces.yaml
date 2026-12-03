@@ -2,9 +2,13 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: dev
-  labels: 
+  labels:
     environment: dev
-
-
-
-    
+    # Enforces the restricted Pod Security Standard. Both workloads already run
+    # non-root with capabilities dropped, so this codifies what is true rather
+    # than demanding a change.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"

@@ -1,0 +1,76 @@
+# KEDA owns the HPA for this workload. Do not also commit an
+# HorizontalPodAutoscaler for the same target — they will fight over replicas.
+#
+# See docs/adr/0002-autoscaling-signals.md for why RPS is the primary signal and
+# CPU is only a floor.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: inventory-svc
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  scaleTargetRef:
+    name: inventory-svc
+
+  pollingInterval: 15
+  cooldownPeriod: 300
+
+  minReplicaCount: 2
+  # ⚠️ NOT a capacity decision. Bounded by the database connection pool:
+  #
+  #   maxReplicas ≤ (max_connections − reserved − migration job) ÷ connection_limit
+  #
+  # db.t3.micro allows roughly 112 connections, DATABASE_URL pins
+  # connection_limit=5, and a canary runs stable and canary pods at once.
+  # Raising this without redoing that arithmetic turns a traffic spike into a
+  # connection-pool exhaustion that fails EVERY pod, not just the new ones.
+  maxReplicaCount: 6
+
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          # React quickly: arriving late costs users latency.
+          stabilizationWindowSeconds: 30
+          policies:
+            - type: Percent
+              value: 100
+              periodSeconds: 30
+        scaleDown:
+          # Retreat slowly: five minutes of over-provisioning is cheaper than a
+          # terminate/scale-up thrash cycle.
+          stabilizationWindowSeconds: 300
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+
+  triggers:
+    # Primary. inventory-svc is I/O bound — it waits on Postgres and S3 — so
+    # latency degrades well before CPU does.
+    - type: prometheus
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        metricName: inventory_svc_requests_per_second
+        # Measured. One pod with 1 CPU sustains ~100 rps with p95 at the 300ms
+        # SLO boundary; 70 is 70% of that, leaving headroom for the time it takes
+        # a new pod to schedule, pull, start and pass readiness.
+        threshold: "70"
+        query: |
+          sum(rate(http_requests_total{namespace="dev", job="inventory-svc"}[2m]))
+
+    # Floor, not a primary, and the number is chosen so it stays that way.
+    #
+    # At the 70 rps threshold a pod uses roughly 700m of its 1000m request — 70%
+    # utilisation. Setting this to 80% means CPU only overtakes the RPS trigger
+    # when CPU climbs WITHOUT matching traffic: a hot loop, GC thrash, a
+    # regression in serialisation cost.
+    #
+    # KEDA takes the highest count any trigger asks for, so this can only push
+    # replicas up, never hold them down.
+    - type: cpu
+      metricType: Utilization
+      metadata:
+        value: "80"

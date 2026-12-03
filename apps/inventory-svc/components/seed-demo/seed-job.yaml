@@ -1,0 +1,52 @@
+# Demo listings. DEV ONLY — this component is deliberately not included by the
+# prod overlay.
+#
+# prisma/seed.ts opens with prisma.car.deleteMany(), so it destroys the entire
+# inventory before inserting three sample cars. In production, under ArgoCD with
+# selfHeal enabled, any re-sync would wipe real listings.
+#
+# Real listings reach production through the application, not through a Job.
+# Schema migrations are separate and DO run everywhere — see base/migrate-job.yaml.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: inventory-svc-seed-demo
+  annotations:
+    # PostSync: the schema must exist and the service must be up first.
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: inventory-svc
+        job: seed-demo
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: seed
+          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc:placeholder
+          command: ["npx", "tsx", "prisma/seed.ts"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-db-credentials
+                  key: DATABASE_URL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

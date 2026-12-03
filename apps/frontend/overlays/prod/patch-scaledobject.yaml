@@ -1,0 +1,7 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: frontend
+spec:
+  minReplicaCount: 3
+  maxReplicaCount: 20

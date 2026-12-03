@@ -1,0 +1,25 @@
+# Spread replicas across availability zones. Without this the scheduler may
+# place every replica in one AZ, and a PodDisruptionBudget will not save you
+# from losing that AZ.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+spec:
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          # DoNotSchedule, not ScheduleAnyway: in production an unschedulable
+          # pod is a clearer signal than a silently unbalanced deployment.
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector:
+            matchLabels:
+              app: frontend
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: frontend

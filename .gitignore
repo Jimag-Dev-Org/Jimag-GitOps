@@ -1,0 +1,4 @@
+# Personal, machine-local assistant instructions
+*.local.md
+
+.DS_Store

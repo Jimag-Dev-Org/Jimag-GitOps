@@ -1,0 +1,14 @@
+# Production shifts real traffic by ALB target-group weight. Dev approximates it
+# with replica counts, which exercises every other part of the same rollout.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: frontend
+spec:
+  strategy:
+    canary:
+      trafficRouting:
+        alb:
+          ingress: jimag
+          servicePort: 80
+          rootService: frontend-stable

@@ -2,48 +2,101 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: frontend
+  labels:
+    app: frontend
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
 spec:
-  replicas: 1
+  # Owned by KEDA. Set here only so a first apply has a value.
+  replicas: 2
   selector:
     matchLabels:
       app: frontend
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  minReadySeconds: 10
   template:
     metadata:
       labels:
         app: frontend
     spec:
+      securityContext:
+        runAsNonRoot: true
+        # node:20-alpine ships a `node` user at uid 1000.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: frontend
-          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-dev-frontend:dev-placeholder
+          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend:placeholder
           imagePullPolicy: IfNotPresent
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
           ports:
-            - containerPort: 3000
+            - name: http
+              containerPort: 3000
+
           startupProbe:
             httpGet:
               path: /api/healthz
-              port: 3000
+              port: http
             periodSeconds: 5
+            timeoutSeconds: 2
             failureThreshold: 24
 
           readinessProbe:
             httpGet:
               path: /api/healthz
-              port: 3000
+              port: http
             periodSeconds: 10
             timeoutSeconds: 2
             failureThreshold: 3
 
+          # Previously this key was null with its fields one indent level too
+          # shallow, so the probe silently did not exist and four stray keys
+          # landed at container level. ArgoCD's client-side apply pruned them
+          # without complaint — the frontend ran with no liveness probe at all.
           livenessProbe:
-          httpGet:
-            path: /api/healthz
-            port: 3000
-          periodSeconds: 20
-          timeoutSeconds: 2
-          failureThreshold: 3
+            httpGet:
+              path: /api/healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 2
+            failureThreshold: 3
+
+          # Not yet load-tested; inventory-svc's measurement does not transfer
+          # because SSR and JSON serialisation are different work. Phase 5
+          # measures this in kind.
+          #
+          # The request is deliberately not left at 100m: HPA computes CPU
+          # utilisation against the request, so an undersized one makes the CPU
+          # trigger read several hundred percent and pin replicas to the maximum.
           resources:
             requests:
-              cpu: "100m"
-              memory: "256Mi"
+              cpu: 500m
+              memory: 192Mi
             limits:
-              cpu: "500m"
-              memory: "512Mi"
+              memory: 512Mi
+
+          volumeMounts:
+            # next start writes its incremental cache here, so a read-only root
+            # filesystem needs this mounted writable.
+            - name: next-cache
+              mountPath: /app/.next/cache
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: next-cache
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

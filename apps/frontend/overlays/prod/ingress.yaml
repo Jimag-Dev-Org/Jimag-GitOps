@@ -1,0 +1,74 @@
+# Production: an ALB terminating an ACM certificate. No cert-manager, no
+# Let's Encrypt, no NLB.
+#
+# There is no certificate-arn annotation on purpose. The AWS Load Balancer
+# Controller discovers a matching ACM certificate from the `host` rules below,
+# which keeps the account-specific ARN out of this repository and means the
+# manifest does not change when a certificate is renewed or replaced.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: jimag
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    # Targets pods directly rather than node ports. Requires the
+    # kubernetes.io/role/elb subnet tags the network module applies.
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    # Shares one ALB across every Ingress carrying this group name, rather than
+    # provisioning one per Ingress.
+    alb.ingress.kubernetes.io/group.name: jimag-prod
+    alb.ingress.kubernetes.io/healthcheck-path: /api/healthz
+    alb.ingress.kubernetes.io/healthcheck-interval-seconds: "15"
+    alb.ingress.kubernetes.io/load-balancer-attributes: >-
+      idle_timeout.timeout_seconds=60,
+      routing.http2.enabled=true,
+      access_logs.s3.enabled=false
+    # Draining time before a deregistered target stops receiving traffic. Must
+    # exceed the pod's terminationGracePeriodSeconds or in-flight requests are
+    # cut off during a rollout.
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+spec:
+  ingressClassName: alb
+  rules:
+    - host: jimagcars.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: inventory-svc
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                # Argo Rollouts rewrites this Ingress to split weight between
+                # frontend-stable and frontend-canary during a rollout.
+                name: frontend-stable
+                port:
+                  number: 80
+    - host: www.jimagcars.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: inventory-svc
+                port:
+                  number: 80
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                # Argo Rollouts rewrites this Ingress to split weight between
+                # frontend-stable and frontend-canary during a rollout.
+                name: frontend-stable
+                port:
+                  number: 80
