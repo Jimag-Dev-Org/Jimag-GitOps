@@ -1,0 +1,367 @@
+apiVersion: v1
+data:
+  ADMIN_ENABLED: "true"
+  IMAGE_ORIGIN: https://images.dev.jimagcars.com
+  INTERNAL_API_BASE: http://inventory-svc.dev.svc.cluster.local/api
+  NODE_ENV: production
+  SITE_NAME: Jimag Autos Marketplace (dev)
+  UPLOAD_ORIGIN: https://jimag-dev-car-images.s3.us-east-1.amazonaws.com
+kind: ConfigMap
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  name: frontend-config
+  namespace: dev
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: frontend
+  name: frontend
+  namespace: dev
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: frontend
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: frontend
+    role: canary
+  name: frontend-canary
+  namespace: dev
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: frontend
+  type: ClusterIP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: frontend
+    role: stable
+  name: frontend-stable
+  namespace: dev
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: frontend
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: frontend
+  name: frontend
+  namespace: dev
+spec:
+  minReadySeconds: 10
+  replicas: 2
+  selector:
+    matchLabels:
+      app: frontend
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: frontend
+    spec:
+      containers:
+      - envFrom:
+        - configMapRef:
+            name: frontend-config
+        image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend:unreleased
+        imagePullPolicy: IfNotPresent
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 15
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /api/healthz
+            port: http
+          periodSeconds: 20
+          timeoutSeconds: 2
+        name: frontend
+        ports:
+        - containerPort: 3000
+          name: http
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /api/healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 2
+        resources:
+          limits:
+            memory: 512Mi
+          requests:
+            cpu: 500m
+            memory: 192Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 24
+          httpGet:
+            path: /api/healthz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 2
+        volumeMounts:
+        - mountPath: /app/.next/cache
+          name: next-cache
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      terminationGracePeriodSeconds: 45
+      volumes:
+      - emptyDir: {}
+        name: next-cache
+      - emptyDir: {}
+        name: tmp
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  name: frontend
+  namespace: dev
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: frontend
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  name: frontend-canary
+  namespace: dev
+spec:
+  args:
+  - name: canary-service
+  - name: namespace
+  metrics:
+  - consecutiveErrorLimit: 1
+    count: 5
+    failureLimit: 2
+    initialDelay: 60s
+    interval: 60s
+    name: error-rate
+    provider:
+      prometheus:
+        address: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        query: |
+          sum(rate(http_requests_total{
+            namespace="{{args.namespace}}",
+            job="{{args.canary-service}}",
+            status_code=~"5.."
+          }[2m]))
+          /
+          sum(rate(http_requests_total{
+            namespace="{{args.namespace}}",
+            job="{{args.canary-service}}"
+          }[2m]))
+    successCondition: result[0] <= 0.01
+  - consecutiveErrorLimit: 1
+    count: 5
+    failureLimit: 2
+    initialDelay: 60s
+    interval: 60s
+    name: p95-latency
+    provider:
+      prometheus:
+        address: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+        query: |
+          histogram_quantile(0.95, sum by (le) (rate(
+            http_request_duration_seconds_bucket{
+              namespace="{{args.namespace}}",
+              job="{{args.canary-service}}"
+            }[2m])))
+    successCondition: result[0] <= 0.5
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: frontend
+  name: frontend
+  namespace: dev
+spec:
+  replicas: 2
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app: frontend
+  strategy:
+    canary:
+      analysis:
+        args:
+        - name: canary-service
+          value: frontend-canary
+        - name: namespace
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        startingStep: 2
+        templates:
+        - templateName: frontend-canary
+      canaryService: frontend-canary
+      scaleDownDelaySeconds: 600
+      stableService: frontend-stable
+      steps:
+      - setWeight: 20
+      - pause:
+          duration: 2m
+      - setWeight: 50
+      - pause:
+          duration: 2m
+      - setWeight: 100
+  workloadRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
+    scaleDown: never
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  name: frontend
+  namespace: dev
+spec:
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+          - periodSeconds: 60
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          policies:
+          - periodSeconds: 30
+            type: Percent
+            value: 100
+          stabilizationWindowSeconds: 30
+  cooldownPeriod: 300
+  maxReplicaCount: 10
+  minReplicaCount: 2
+  pollingInterval: 15
+  scaleTargetRef:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    name: frontend
+  triggers:
+  - metadata:
+      metricName: frontend_requests_per_second
+      query: |
+        sum(rate(http_requests_total{namespace="dev", job="frontend"}[2m]))
+      serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+      threshold: "70"
+    metricType: AverageValue
+    type: prometheus
+  - metadata:
+      value: "80"
+    metricType: Utilization
+    type: cpu
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  labels:
+    app: frontend
+    release: kube-prometheus-stack
+  name: frontend
+  namespace: dev
+spec:
+  endpoints:
+  - interval: 15s
+    path: /metrics
+    port: http
+    scrapeTimeout: 5s
+  selector:
+    matchLabels:
+      app: frontend
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    nginx.ingress.kubernetes.io/proxy-body-size: 10m
+  name: jimag
+  namespace: dev
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: dev.jimagcars.com
+    http:
+      paths:
+      - backend:
+          service:
+            name: inventory-svc
+            port:
+              number: 80
+        path: /api
+        pathType: Prefix
+      - backend:
+          service:
+            name: frontend
+            port:
+              number: 80
+        path: /
+        pathType: Prefix
+  tls:
+  - hosts:
+    - dev.jimagcars.com
+    secretName: dev-jimagcars-com-tls

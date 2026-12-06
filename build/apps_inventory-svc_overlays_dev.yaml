@@ -1,0 +1,1377 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    eks.amazonaws.com/role-arn: arn:aws:iam::329551316753:role/jimag-dev-inventory-svc
+  name: inventory-svc
+  namespace: dev
+---
+apiVersion: v1
+data:
+  inventory-slo.json: |
+    {
+      "title": "Inventory SLO",
+      "uid": "inventory-slo",
+      "tags": [
+        "slo",
+        "inventory-svc"
+      ],
+      "timezone": "browser",
+      "schemaVersion": 39,
+      "refresh": "30s",
+      "time": {
+        "from": "now-6h",
+        "to": "now"
+      },
+      "templating": {
+        "list": [
+          {
+            "name": "datasource",
+            "type": "datasource",
+            "query": "prometheus",
+            "current": {
+              "text": "Prometheus",
+              "value": "Prometheus"
+            },
+            "hide": 0
+          },
+          {
+            "name": "namespace",
+            "type": "query",
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${datasource}"
+            },
+            "query": "label_values(http_requests_total{job=\"inventory-svc\"}, namespace)",
+            "refresh": 1,
+            "includeAll": false,
+            "hide": 0
+          }
+        ]
+      },
+      "panels": [
+        {
+          "type": "row",
+          "title": "Service level",
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 1
+          },
+          "collapsed": false,
+          "panels": []
+        },
+        {
+          "type": "stat",
+          "title": "Error budget remaining",
+          "description": "Share of the 30-day 99.9% availability budget still unspent. Below 25% means pausing risky changes.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 1,
+            "w": 6,
+            "h": 5
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "slo:inventory_svc_availability:error_budget_remaining_ratio",
+              "legendFormat": "",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.25
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.5
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Availability, 30d",
+          "description": "SLO target is 99.9%.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 6,
+            "y": 1,
+            "w": 6,
+            "h": 5
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "1 - (sum(increase(http_requests_total{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\", status_code=~\"5..\"}[30d])) / sum(increase(http_requests_total{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\"}[30d])))",
+              "legendFormat": "",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.998
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.999
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Requests under 300ms, 30d",
+          "description": "SLO target is 99%.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 1,
+            "w": 6,
+            "h": 5
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(increase(http_request_duration_seconds_bucket{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\", le=\"0.3\"}[30d])) / sum(increase(http_request_duration_seconds_count{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\"}[30d]))",
+              "legendFormat": "",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "red",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 0.98
+                  },
+                  {
+                    "color": "green",
+                    "value": 0.99
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "type": "stat",
+          "title": "Requests/sec",
+          "description": "All routes. Compare against the KEDA RPS threshold.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 18,
+            "y": 1,
+            "w": 6,
+            "h": 5
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum(rate(http_requests_total{namespace=\"$namespace\", job=\"inventory-svc\"}[5m]))",
+              "legendFormat": "",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "blue",
+                    "value": null
+                  }
+                ]
+              },
+              "color": {
+                "mode": "thresholds"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "colorMode": "background",
+            "graphMode": "area",
+            "textMode": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            }
+          }
+        },
+        {
+          "type": "row",
+          "title": "Burn rate",
+          "gridPos": {
+            "x": 0,
+            "y": 6,
+            "w": 24,
+            "h": 1
+          },
+          "collapsed": false,
+          "panels": []
+        },
+        {
+          "type": "timeseries",
+          "title": "Availability budget burn rate",
+          "description": "Multiples of the sustainable burn rate. 1x exhausts the budget in exactly 30 days.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 7,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sli:inventory_svc_availability_errors:ratio_rate1h / 0.001",
+              "legendFormat": "1h burn rate",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sli:inventory_svc_availability_errors:ratio_rate6h / 0.001",
+              "legendFormat": "6h burn rate",
+              "refId": "B",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "vector(14.4)",
+              "legendFormat": "page threshold (14.4x)",
+              "refId": "C",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "vector(6)",
+              "legendFormat": "page threshold (6x)",
+              "refId": "D",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Latency budget burn rate",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 7,
+            "w": 12,
+            "h": 8
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sli:inventory_svc_latency_errors:ratio_rate1h / 0.01",
+              "legendFormat": "1h burn rate",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sli:inventory_svc_latency_errors:ratio_rate6h / 0.01",
+              "legendFormat": "6h burn rate",
+              "refId": "B",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "vector(14.4)",
+              "legendFormat": "page threshold (14.4x)",
+              "refId": "C",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "row",
+          "title": "Traffic and errors",
+          "gridPos": {
+            "x": 0,
+            "y": 15,
+            "w": 24,
+            "h": 1
+          },
+          "collapsed": false,
+          "panels": []
+        },
+        {
+          "type": "timeseries",
+          "title": "Request rate by route",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 16,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (route) (rate(http_requests_total{namespace=\"$namespace\", job=\"inventory-svc\"}[5m]))",
+              "legendFormat": "{{route}}",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "5xx rate by route",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 8,
+            "y": 16,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "sum by (route) (rate(http_requests_total{namespace=\"$namespace\", job=\"inventory-svc\", status_code=~\"5..\"}[5m]))",
+              "legendFormat": "{{route}}",
+              "refId": "A",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Latency percentiles",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 16,
+            "y": 16,
+            "w": 8,
+            "h": 7
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.50, sum by (le) (rate(http_request_duration_seconds_bucket{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\"}[5m])))",
+              "legendFormat": "p50",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\"}[5m])))",
+              "legendFormat": "p95",
+              "refId": "B",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "histogram_quantile(0.99, sum by (le) (rate(http_request_duration_seconds_bucket{namespace=\"$namespace\", job=\"inventory-svc\", route=~\"/cars|/cars/:id\", method=\"GET\"}[5m])))",
+              "legendFormat": "p99",
+              "refId": "C",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "vector(0.3)",
+              "legendFormat": "SLO target (300ms)",
+              "refId": "D",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "row",
+          "title": "Capacity",
+          "gridPos": {
+            "x": 0,
+            "y": 23,
+            "w": 24,
+            "h": 1
+          },
+          "collapsed": false,
+          "panels": []
+        },
+        {
+          "type": "timeseries",
+          "title": "Replicas and the connection-pool ceiling",
+          "description": "maxReplicaCount is capped by max_connections / connection_limit, not by node capacity. See runbooks/InventorySvcDatabaseConnectionsHigh.md",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 24,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "kube_deployment_status_replicas_available{namespace=\"$namespace\", deployment=\"inventory-svc\"}",
+              "legendFormat": "available replicas",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "kube_deployment_spec_replicas{namespace=\"$namespace\", deployment=\"inventory-svc\"}",
+              "legendFormat": "desired replicas",
+              "refId": "B",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Estimated database connections in use",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 24,
+            "w": 12,
+            "h": 7
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "kube_deployment_status_replicas_available{namespace=\"$namespace\", deployment=\"inventory-svc\"} * 5",
+              "legendFormat": "replicas x connection_limit",
+              "refId": "A",
+              "range": true
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "expr": "vector(112)",
+              "legendFormat": "db.t3.micro max_connections",
+              "refId": "B",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "showPoints": "never",
+                "spanNulls": false,
+                "axisBorderShow": false,
+                "gradientMode": "none"
+              },
+              "color": {
+                "mode": "palette-classic"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        }
+      ]
+    }
+kind: ConfigMap
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  labels:
+    grafana_dashboard: "1"
+  name: grafana-dashboard-inventory-slo
+  namespace: dev
+---
+apiVersion: v1
+data:
+  AWS_REGION: us-east-1
+  CORS_ORIGINS: https://dev.jimagcars.com
+  NODE_ENV: production
+  PUBLIC_IMAGE_BASE: https://images.dev.jimagcars.com
+  S3_BUCKET: jimag-dev-car-images
+  SWAGGER_ENABLED: "true"
+  WRITES_ENABLED: "true"
+kind: ConfigMap
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  name: inventory-svc-config
+  namespace: dev
+---
+apiVersion: v1
+kind: Service
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: inventory-svc
+  name: inventory-svc
+  namespace: dev
+spec:
+  ports:
+  - name: http
+    port: 80
+    targetPort: http
+  selector:
+    app: inventory-svc
+  type: ClusterIP
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  labels:
+    app: inventory-svc
+  name: inventory-svc
+  namespace: dev
+spec:
+  minReadySeconds: 10
+  replicas: 2
+  selector:
+    matchLabels:
+      app: inventory-svc
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: inventory-svc
+    spec:
+      containers:
+      - env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              key: DATABASE_URL
+              name: inventory-db-credentials
+        envFrom:
+        - configMapRef:
+            name: inventory-svc-config
+        image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc:unreleased
+        imagePullPolicy: IfNotPresent
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 15
+        livenessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /api/healthz
+            port: http
+          periodSeconds: 10
+          timeoutSeconds: 2
+        name: inventory-svc
+        ports:
+        - containerPort: 3001
+          name: http
+        readinessProbe:
+          failureThreshold: 3
+          httpGet:
+            path: /api/readyz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 2
+        resources:
+          limits:
+            memory: 512Mi
+          requests:
+            cpu: "1"
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        startupProbe:
+          failureThreshold: 24
+          httpGet:
+            path: /api/healthz
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 2
+        volumeMounts:
+        - mountPath: /tmp
+          name: tmp
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: inventory-svc
+      terminationGracePeriodSeconds: 45
+      volumes:
+      - emptyDir: {}
+        name: tmp
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  name: inventory-svc
+  namespace: dev
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: inventory-svc
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  name: inventory-svc-migrate
+  namespace: dev
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        app: inventory-svc
+        job: migrate
+    spec:
+      containers:
+      - env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              key: DATABASE_URL
+              name: inventory-db-credentials
+        image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate:unreleased
+        name: migrate
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+  ttlSecondsAfterFinished: 600
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  annotations:
+    argocd.argoproj.io/hook: PostSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+  name: inventory-svc-seed-demo
+  namespace: dev
+spec:
+  backoffLimit: 1
+  template:
+    metadata:
+      labels:
+        app: inventory-svc
+        job: seed-demo
+    spec:
+      containers:
+      - command:
+        - node
+        - node_modules/prisma/build/index.js
+        - db
+        - execute
+        - --file
+        - prisma/seed.sql
+        env:
+        - name: DATABASE_URL
+          valueFrom:
+            secretKeyRef:
+              key: DATABASE_URL
+              name: inventory-db-credentials
+        image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate:unreleased
+        name: seed
+        resources:
+          limits:
+            memory: 256Mi
+          requests:
+            cpu: 50m
+            memory: 128Mi
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+  ttlSecondsAfterFinished: 600
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+  name: inventory-db-credentials
+  namespace: dev
+spec:
+  data:
+  - remoteRef:
+      key: /jimag-dev/inventory/db/host
+    secretKey: host
+  - remoteRef:
+      key: /jimag-dev/inventory/db/port
+    secretKey: port
+  - remoteRef:
+      key: /jimag-dev/inventory/db/name
+    secretKey: dbname
+  dataFrom:
+  - find:
+      tags:
+        aws:rds:primaryDBInstanceArn: arn:aws:rds:us-east-1:329551316753:db:jimag-dev-inventory-db
+    sourceRef:
+      storeRef:
+        kind: ClusterSecretStore
+        name: aws-secretsmanager
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: aws-parameterstore
+  target:
+    creationPolicy: Owner
+    name: inventory-db-credentials
+    template:
+      data:
+        DATABASE_URL: postgresql://{{ .username }}:{{ .password | urlquery }}@{{ .host
+          }}:{{ .port }}/{{ .dbname }}?schema=public&connection_limit=5&pool_timeout=10&sslmode=require
+      engineVersion: v2
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  name: inventory-svc
+  namespace: dev
+spec:
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleDown:
+          policies:
+          - periodSeconds: 60
+            type: Pods
+            value: 1
+          stabilizationWindowSeconds: 300
+        scaleUp:
+          policies:
+          - periodSeconds: 30
+            type: Percent
+            value: 100
+          stabilizationWindowSeconds: 30
+  cooldownPeriod: 300
+  maxReplicaCount: 6
+  minReplicaCount: 2
+  pollingInterval: 15
+  scaleTargetRef:
+    name: inventory-svc
+  triggers:
+  - metadata:
+      metricName: inventory_svc_requests_per_second
+      query: |
+        sum(rate(http_requests_total{namespace="dev", job="inventory-svc"}[2m]))
+      serverAddress: http://kube-prometheus-stack-prometheus.monitoring.svc:9090
+      threshold: "70"
+    metricType: AverageValue
+    type: prometheus
+  - metadata:
+      value: "80"
+    metricType: Utilization
+    type: cpu
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  labels:
+    app: inventory-svc
+    release: kube-prometheus-stack
+  name: inventory-svc-slo
+  namespace: dev
+spec:
+  groups:
+  - interval: 30s
+    name: inventory-svc.sli
+    rules:
+    - expr: |
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[5m]))
+        /
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[5m]))
+      record: sli:inventory_svc_availability_errors:ratio_rate5m
+    - expr: |
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[30m]))
+        /
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[30m]))
+      record: sli:inventory_svc_availability_errors:ratio_rate30m
+    - expr: |
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[1h]))
+        /
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[1h]))
+      record: sli:inventory_svc_availability_errors:ratio_rate1h
+    - expr: |
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[6h]))
+        /
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[6h]))
+      record: sli:inventory_svc_availability_errors:ratio_rate6h
+    - expr: |
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[1d]))
+        /
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[1d]))
+      record: sli:inventory_svc_availability_errors:ratio_rate1d
+    - expr: |
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[3d]))
+        /
+        sum(rate(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[3d]))
+      record: sli:inventory_svc_availability_errors:ratio_rate3d
+    - expr: |
+        1 - (
+          sum(rate(http_request_duration_seconds_bucket{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", le="0.3"}[5m]))
+          /
+          sum(rate(http_request_duration_seconds_count{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[5m]))
+        )
+      record: sli:inventory_svc_latency_errors:ratio_rate5m
+    - expr: |
+        1 - (
+          sum(rate(http_request_duration_seconds_bucket{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", le="0.3"}[1h]))
+          /
+          sum(rate(http_request_duration_seconds_count{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[1h]))
+        )
+      record: sli:inventory_svc_latency_errors:ratio_rate1h
+    - expr: |
+        1 - (
+          sum(rate(http_request_duration_seconds_bucket{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", le="0.3"}[6h]))
+          /
+          sum(rate(http_request_duration_seconds_count{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[6h]))
+        )
+      record: sli:inventory_svc_latency_errors:ratio_rate6h
+    - expr: |
+        1 - (
+          sum(increase(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET", status_code=~"5.."}[30d]))
+          /
+          sum(increase(http_requests_total{job="inventory-svc", route=~"/cars|/cars/:id", method="GET"}[30d]))
+        ) / 0.001
+      record: slo:inventory_svc_availability:error_budget_remaining_ratio
+  - name: inventory-svc.slo.availability
+    rules:
+    - alert: InventorySvcAvailabilityBudgetBurnFast
+      annotations:
+        description: At this rate 2% of the 30-day error budget is consumed every
+          hour. Current 1h error ratio {{ $value | humanizePercentage }}.
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcAvailabilityBudgetBurnFast.md
+        summary: inventory-svc is burning its availability budget 14.4x too fast
+      expr: |
+        sli:inventory_svc_availability_errors:ratio_rate1h > (14.4 * 0.001)
+        and
+        sli:inventory_svc_availability_errors:ratio_rate5m > (14.4 * 0.001)
+      for: 2m
+      labels:
+        service: inventory-svc
+        severity: critical
+        slo: availability
+    - alert: InventorySvcAvailabilityBudgetBurnModerate
+      annotations:
+        description: 5% of the 30-day error budget every 6 hours. Current 6h error
+          ratio {{ $value | humanizePercentage }}.
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcAvailabilityBudgetBurnFast.md
+        summary: inventory-svc is burning its availability budget 6x too fast
+      expr: |
+        sli:inventory_svc_availability_errors:ratio_rate6h > (6 * 0.001)
+        and
+        sli:inventory_svc_availability_errors:ratio_rate30m > (6 * 0.001)
+      for: 15m
+      labels:
+        service: inventory-svc
+        severity: critical
+        slo: availability
+    - alert: InventorySvcAvailabilityBudgetBurnSlow
+      annotations:
+        description: 10% of the 30-day budget per day. Not urgent, but it will breach
+          the SLO if it continues. Raise a ticket.
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcAvailabilityBudgetBurnFast.md
+        summary: inventory-svc availability budget burning 3x too fast
+      expr: |
+        sli:inventory_svc_availability_errors:ratio_rate1d > (3 * 0.001)
+        and
+        sli:inventory_svc_availability_errors:ratio_rate1h > (3 * 0.001)
+      for: 1h
+      labels:
+        service: inventory-svc
+        severity: warning
+        slo: availability
+  - name: inventory-svc.slo.latency
+    rules:
+    - alert: InventorySvcLatencyBudgetBurnFast
+      annotations:
+        description: More than 14% of requests are slower than 300ms. Budget allows
+          1%.
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcLatencyBudgetBurnFast.md
+        summary: inventory-svc is burning its latency budget 14.4x too fast
+      expr: |
+        sli:inventory_svc_latency_errors:ratio_rate1h > (14.4 * 0.01)
+        and
+        sli:inventory_svc_latency_errors:ratio_rate5m > (14.4 * 0.01)
+      for: 2m
+      labels:
+        service: inventory-svc
+        severity: critical
+        slo: latency
+    - alert: InventorySvcLatencyBudgetBurnModerate
+      annotations:
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcLatencyBudgetBurnFast.md
+        summary: inventory-svc latency budget burning 6x too fast
+      expr: |
+        sli:inventory_svc_latency_errors:ratio_rate6h > (6 * 0.01)
+        and
+        sli:inventory_svc_latency_errors:ratio_rate1h > (6 * 0.01)
+      for: 15m
+      labels:
+        service: inventory-svc
+        severity: warning
+        slo: latency
+  - name: inventory-svc.health
+    rules:
+    - alert: InventorySvcNoReplicasAvailable
+      annotations:
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcNoReplicasAvailable.md
+        summary: inventory-svc has no available replicas
+      expr: kube_deployment_status_replicas_available{deployment="inventory-svc"}
+        < 1
+      for: 5m
+      labels:
+        service: inventory-svc
+        severity: critical
+    - alert: InventorySvcPodRestarting
+      annotations:
+        description: More than two restarts in 15 minutes. Check logs, probes and
+          DB readiness.
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcPodRestarting.md
+        summary: inventory-svc is restarting repeatedly
+      expr: increase(kube_pod_container_status_restarts_total{container="inventory-svc"}[15m])
+        > 2
+      for: 5m
+      labels:
+        service: inventory-svc
+        severity: warning
+    - alert: InventorySvcDatabaseConnectionsHigh
+      annotations:
+        description: Replicas multiplied by the pinned Prisma connection_limit is
+          nearing the instance's max_connections. Scaling further will exhaust the
+          pool and fail every pod, not just the new ones.
+        runbook_url: https://github.com/Jimag-Dev-Org/Jimag-GitOps/blob/main/docs/runbooks/InventorySvcDatabaseConnectionsHigh.md
+        summary: inventory-svc replica count is approaching the database connection
+          ceiling
+      expr: |
+        sum(kube_deployment_status_replicas_available{deployment="inventory-svc"}) * 5
+        > 80
+      for: 10m
+      labels:
+        service: inventory-svc
+        severity: warning
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+  labels:
+    app: inventory-svc
+    release: kube-prometheus-stack
+  name: inventory-svc
+  namespace: dev
+spec:
+  endpoints:
+  - interval: 15s
+    path: /metrics
+    port: http
+    scrapeTimeout: 5s
+  selector:
+    matchLabels:
+      app: inventory-svc

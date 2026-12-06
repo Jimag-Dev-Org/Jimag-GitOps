@@ -28,10 +28,11 @@ spec:
           type: RuntimeDefault
       containers:
         - name: migrate
-          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc:placeholder
-          command: ["npx", "prisma", "migrate", "deploy"]
+          # Separate image from the same commit: the Prisma CLI lives only here.
+          image: inventory-svc-migrate
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           env:

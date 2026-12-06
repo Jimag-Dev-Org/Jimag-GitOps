@@ -1,9 +1,8 @@
 # Demo listings. DEV ONLY — this component is deliberately not included by the
 # prod overlay.
 #
-# prisma/seed.ts opens with prisma.car.deleteMany(), so it destroys the entire
-# inventory before inserting three sample cars. In production, under ArgoCD with
-# selfHeal enabled, any re-sync would wipe real listings.
+# It now runs prisma/seed.sql, which only inserts missing rows (the old seed.ts
+# deleted every car first). Still dev only: demo data has no place in prod.
 #
 # Real listings reach production through the application, not through a Job.
 # Schema migrations are separate and DO run everywhere — see base/migrate-job.yaml.
@@ -32,10 +31,13 @@ spec:
           type: RuntimeDefault
       containers:
         - name: seed
-          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc:placeholder
-          command: ["npx", "tsx", "prisma/seed.ts"]
+          # Runs prisma/seed.sql with the migration image's CLI. Inserts only
+          # rows that don't exist, so a re-sync never wipes data.
+          image: inventory-svc-migrate
+          command: ["node", "node_modules/prisma/build/index.js", "db", "execute", "--file", "prisma/seed.sql"]
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           env:

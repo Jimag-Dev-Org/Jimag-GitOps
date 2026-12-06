@@ -1,0 +1,75 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  name: applications
+  namespace: argocd
+spec:
+  clusterResourceWhitelist: []
+  description: Jimag Autos workloads — frontend and inventory-svc
+  destinations:
+  - namespace: dev
+    server: https://kubernetes.default.svc
+  - namespace: prod
+    server: https://kubernetes.default.svc
+  namespaceResourceBlacklist:
+  - group: ""
+    kind: Namespace
+  - group: ""
+    kind: PersistentVolumeClaim
+  namespaceResourceWhitelist:
+  - group: ""
+    kind: '*'
+  - group: apps
+    kind: '*'
+  - group: batch
+    kind: '*'
+  - group: networking.k8s.io
+    kind: '*'
+  - group: policy
+    kind: PodDisruptionBudget
+  - group: autoscaling
+    kind: HorizontalPodAutoscaler
+  - group: keda.sh
+    kind: '*'
+  - group: argoproj.io
+    kind: Rollout
+  - group: argoproj.io
+    kind: AnalysisTemplate
+  - group: monitoring.coreos.com
+    kind: '*'
+  - group: external-secrets.io
+    kind: ExternalSecret
+  sourceRepos:
+  - https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  name: platform
+  namespace: argocd
+spec:
+  clusterResourceWhitelist:
+  - group: '*'
+    kind: '*'
+  description: Cluster add-ons — ingress, secrets, observability, autoscaling, delivery
+  destinations:
+  - namespace: '*'
+    server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+  - group: '*'
+    kind: '*'
+  sourceRepos:
+  - https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+  - https://charts.external-secrets.io
+  - https://prometheus-community.github.io/helm-charts
+  - https://kubernetes-sigs.github.io/metrics-server/
+  - https://argoproj.github.io/argo-helm
+  - https://kedacore.github.io/charts
+  - https://aws.github.io/eks-charts
+  - https://kubernetes.github.io/ingress-nginx
+  - https://charts.jetstack.io
+  - public.ecr.aws/karpenter

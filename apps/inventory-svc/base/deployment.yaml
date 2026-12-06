@@ -30,9 +30,13 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # The ALB keeps sending traffic for a few seconds after a pod starts
+      # terminating. preStop holds SIGTERM back until it has stopped, then the
+      # app drains in-flight requests. Total must stay under the grace period.
+      terminationGracePeriodSeconds: 45
       containers:
         - name: inventory-svc
-          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc:placeholder
+          image: inventory-svc  # set per overlay by CI, pinned by digest
           imagePullPolicy: IfNotPresent
 
           securityContext:
@@ -41,6 +45,10 @@ spec:
             capabilities:
               drop: ["ALL"]
 
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 15
           ports:
             - name: http
               containerPort: 3001

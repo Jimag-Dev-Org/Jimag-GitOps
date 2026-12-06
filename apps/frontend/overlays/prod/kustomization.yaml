@@ -19,6 +19,7 @@ patches:
   - path: patch-rollout.yaml
 
 images:
-  - name: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend
-    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-prod-car-website-frontend
-    newTag: prod-placeholder
+  # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend@sha256:... on deploy.
+  - name: car-website-frontend
+    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend
+    newTag: unreleased

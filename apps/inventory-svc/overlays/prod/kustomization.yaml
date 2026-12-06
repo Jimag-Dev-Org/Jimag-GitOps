@@ -20,6 +20,11 @@ patches:
   - path: patch-scaledobject.yaml
 
 images:
-  - name: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc
-    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-prod-inventory-svc
-    newTag: prod-placeholder
+  # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc@sha256:... on deploy.
+  - name: inventory-svc
+    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc
+    newTag: unreleased
+  # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate@sha256:... on deploy.
+  - name: inventory-svc-migrate
+    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate
+    newTag: unreleased

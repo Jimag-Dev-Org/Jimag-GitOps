@@ -1,0 +1,635 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    environment: dev
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+  name: dev
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  labels:
+    argocd.argoproj.io/secret-type: repository
+  name: karpenter-oci
+  namespace: argocd
+stringData:
+  enableOCI: "true"
+  name: karpenter
+  type: helm
+  url: public.ecr.aws/karpenter
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  name: applications
+  namespace: argocd
+spec:
+  clusterResourceWhitelist: []
+  description: Jimag Autos workloads — frontend and inventory-svc
+  destinations:
+  - namespace: dev
+    server: https://kubernetes.default.svc
+  - namespace: prod
+    server: https://kubernetes.default.svc
+  namespaceResourceBlacklist:
+  - group: ""
+    kind: Namespace
+  - group: ""
+    kind: PersistentVolumeClaim
+  namespaceResourceWhitelist:
+  - group: ""
+    kind: '*'
+  - group: apps
+    kind: '*'
+  - group: batch
+    kind: '*'
+  - group: networking.k8s.io
+    kind: '*'
+  - group: policy
+    kind: PodDisruptionBudget
+  - group: autoscaling
+    kind: HorizontalPodAutoscaler
+  - group: keda.sh
+    kind: '*'
+  - group: argoproj.io
+    kind: Rollout
+  - group: argoproj.io
+    kind: AnalysisTemplate
+  - group: monitoring.coreos.com
+    kind: '*'
+  - group: external-secrets.io
+    kind: ExternalSecret
+  sourceRepos:
+  - https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+  name: platform
+  namespace: argocd
+spec:
+  clusterResourceWhitelist:
+  - group: '*'
+    kind: '*'
+  description: Cluster add-ons — ingress, secrets, observability, autoscaling, delivery
+  destinations:
+  - namespace: '*'
+    server: https://kubernetes.default.svc
+  namespaceResourceWhitelist:
+  - group: '*'
+    kind: '*'
+  sourceRepos:
+  - https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+  - https://charts.external-secrets.io
+  - https://prometheus-community.github.io/helm-charts
+  - https://kubernetes-sigs.github.io/metrics-server/
+  - https://argoproj.github.io/argo-helm
+  - https://kedacore.github.io/charts
+  - https://aws.github.io/eks-charts
+  - https://kubernetes.github.io/ingress-nginx
+  - https://charts.jetstack.io
+  - public.ecr.aws/karpenter
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: dev-argo-rollouts
+  namespace: argocd
+spec:
+  destination:
+    namespace: argo-rollouts
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: argo-rollouts
+    helm:
+      valueFiles:
+      - $values/platform/common/argo-rollouts/values.yaml
+    repoURL: https://argoproj.github.io/argo-helm
+    targetRevision: 2.38.2
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: dev-cert-manager
+  namespace: argocd
+spec:
+  destination:
+    namespace: cert-manager
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: cert-manager
+    helm:
+      valueFiles:
+      - $values/platform/dev/cert-manager/values.yaml
+    repoURL: https://charts.jetstack.io
+    targetRevision: v1.16.2
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: dev-external-secrets
+  namespace: argocd
+spec:
+  destination:
+    namespace: external-secrets
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: external-secrets
+    helm:
+      parameters:
+      - name: serviceAccount.annotations.eks\.amazonaws\.com/role-arn
+        value: arn:aws:iam::329551316753:role/jimag-dev-external-secrets
+      valueFiles:
+      - $values/platform/common/external-secrets/values.yaml
+    repoURL: https://charts.external-secrets.io
+    targetRevision: 0.14.4
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: dev-fluent-bit
+  namespace: argocd
+spec:
+  destination:
+    namespace: logging
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: aws-for-fluent-bit
+    helm:
+      parameters:
+      - name: cloudWatchLogs.region
+        value: us-east-1
+      - name: cloudWatchLogs.logGroupName
+        value: /aws/eks/jimag-dev/workloads
+      - name: serviceAccount.annotations.eks\.amazonaws\.com/role-arn
+        value: arn:aws:iam::329551316753:role/jimag-dev-fluent-bit
+      valueFiles:
+      - $values/platform/common/fluent-bit/values.yaml
+    repoURL: https://aws.github.io/eks-charts
+    targetRevision: 0.1.34
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: dev-ingress-nginx
+  namespace: argocd
+spec:
+  destination:
+    namespace: ingress-nginx
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: ingress-nginx
+    helm:
+      valueFiles:
+      - $values/platform/dev/ingress-nginx/values.yaml
+    repoURL: https://kubernetes.github.io/ingress-nginx
+    targetRevision: 4.11.3
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: dev-karpenter
+  namespace: argocd
+spec:
+  destination:
+    namespace: kube-system
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: karpenter
+    helm:
+      parameters:
+      - name: settings.clusterName
+        value: jimag-dev-eks
+      - name: settings.interruptionQueue
+        value: jimag-dev-karpenter-interruption
+      - name: serviceAccount.annotations.eks\.amazonaws\.com/role-arn
+        value: arn:aws:iam::329551316753:role/jimag-dev-karpenter-controller
+      valueFiles:
+      - $values/platform/common/karpenter/values.yaml
+    repoURL: public.ecr.aws/karpenter
+    targetRevision: 1.1.1
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+  name: dev-keda
+  namespace: argocd
+spec:
+  destination:
+    namespace: keda
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: keda
+    helm:
+      valueFiles:
+      - $values/platform/common/keda/values.yaml
+    repoURL: https://kedacore.github.io/charts
+    targetRevision: 2.16.0
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: dev-kube-prometheus-stack
+  namespace: argocd
+spec:
+  destination:
+    namespace: monitoring
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: kube-prometheus-stack
+    helm:
+      valueFiles:
+      - $values/platform/common/kube-prometheus-stack/values.yaml
+    repoURL: https://prometheus-community.github.io/helm-charts
+    targetRevision: 65.5.1
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=true
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+  name: dev-metrics-server
+  namespace: argocd
+spec:
+  destination:
+    namespace: kube-system
+    server: https://kubernetes.default.svc
+  project: platform
+  sources:
+  - chart: metrics-server
+    helm:
+      valueFiles:
+      - $values/platform/common/metrics-server/values.yaml
+    repoURL: https://kubernetes-sigs.github.io/metrics-server/
+    targetRevision: 3.13.0
+  - ref: values
+    repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+    targetRevision: main
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    retry:
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m
+      limit: 5
+    syncOptions:
+    - CreateNamespace=true
+    - ServerSideApply=false
+---
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  name: dev-apps
+  namespace: argocd
+spec:
+  generators:
+  - list:
+      elements:
+      - name: frontend
+      - name: inventory-svc
+  template:
+    metadata:
+      name: dev-{{name}}
+    spec:
+      destination:
+        namespace: dev
+        server: https://kubernetes.default.svc
+      ignoreDifferences:
+      - group: apps
+        jsonPointers:
+        - /spec/replicas
+        kind: Deployment
+      - group: argoproj.io
+        jsonPointers:
+        - /spec/replicas
+        kind: Rollout
+      project: applications
+      source:
+        path: apps/{{name}}/overlays/dev
+        repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+        targetRevision: main
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        retry:
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
+          limit: 5
+        syncOptions:
+        - CreateNamespace=true
+        - RespectIgnoreDifferences=true
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+  name: letsencrypt-staging
+spec:
+  acme:
+    email: platform@jimagcars.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    solvers:
+    - http01:
+        ingress:
+          ingressClassName: nginx
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ClusterSecretStore
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "0"
+  name: aws-parameterstore
+spec:
+  provider:
+    aws:
+      auth:
+        jwt:
+          serviceAccountRef:
+            name: external-secrets
+            namespace: external-secrets
+      region: us-east-1
+      service: ParameterStore
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ClusterSecretStore
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "0"
+  name: aws-secretsmanager
+spec:
+  provider:
+    aws:
+      auth:
+        jwt:
+          serviceAccountRef:
+            name: external-secrets
+            namespace: external-secrets
+      region: us-east-1
+      service: SecretsManager
+---
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  name: default
+spec:
+  amiFamily: AL2023
+  amiSelectorTerms:
+  - alias: al2023@latest
+  blockDeviceMappings:
+  - deviceName: /dev/xvda
+    ebs:
+      deleteOnTermination: true
+      encrypted: true
+      volumeSize: 50Gi
+      volumeType: gp3
+  metadataOptions:
+    httpEndpoint: enabled
+    httpPutResponseHopLimit: 1
+    httpTokens: required
+  role: jimag-dev-karpenter-node
+  securityGroupSelectorTerms:
+  - tags:
+      karpenter.sh/discovery: jimag-dev-eks
+  subnetSelectorTerms:
+  - tags:
+      karpenter.sh/discovery: jimag-dev-eks
+  tags:
+    ManagedBy: karpenter
+---
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+  name: default
+spec:
+  disruption:
+    budgets:
+    - nodes: 10%
+    - duration: 9h
+      nodes: "0"
+      schedule: 0 9 * * mon-fri
+    consolidateAfter: 1m
+    consolidationPolicy: WhenEmptyOrUnderutilized
+  limits:
+    cpu: "16"
+    memory: 64Gi
+  template:
+    metadata:
+      labels:
+        provisioner: karpenter
+    spec:
+      expireAfter: 720h
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+      requirements:
+      - key: kubernetes.io/arch
+        operator: In
+        values:
+        - amd64
+      - key: kubernetes.io/os
+        operator: In
+        values:
+        - linux
+      - key: karpenter.sh/capacity-type
+        operator: In
+        values:
+        - on-demand
+      - key: karpenter.k8s.aws/instance-category
+        operator: In
+        values:
+        - c
+        - m
+        - r
+      - key: karpenter.k8s.aws/instance-generation
+        operator: Gt
+        values:
+        - "5"
+      - key: karpenter.k8s.aws/instance-size
+        operator: NotIn
+        values:
+        - nano
+        - micro
+        - small
+      terminationGracePeriod: 5m
+  weight: 10
