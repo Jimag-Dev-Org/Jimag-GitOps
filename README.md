@@ -41,13 +41,40 @@ server would reject fails here first, on your laptop, instead of as a sync error
 ```
 app repo CI                    this repo                     cluster
 ─────────────────────────────────────────────────────────────────────
-build + push image  ──▶  PR bumps newTag in the      ──▶  ArgoCD syncs
-to ECR                   overlay kustomization             the change
-                         (single owner of the tag)
+build, scan, sign   ──▶  PR pins the image digest    ──▶  ArgoCD syncs
+push to ECR              in the overlay kustomization      the change
+                         (dev auto-merges, prod needs
+                          an approving review)
 ```
 
 The `images:` transformer in each overlay's `kustomization.yaml` is the **only**
-place an image tag is set. Nothing else should carry one.
+place an image is set, always by digest. Nothing else should carry one.
+
+## Repository access
+
+Two identities touch this repo, each with the least access its job needs:
+
+| Who | Access | How |
+| --- | --- | --- |
+| App pipelines (inventory-svc, frontend) | Write: open and merge deploy PRs | GitHub App `jimag-gitops-bot`, installed on this repo only. Each run gets a token valid for one hour. |
+| ArgoCD | Read | None needed while the repo is public. |
+
+No personal access tokens are used. They act as a person, usually reach every
+repo that person can, and outlive whoever created them.
+
+**If this repo becomes private**, ArgoCD needs read credentials:
+
+1. Create a second GitHub App, `jimag-argocd-reader`, with *Contents: Read-only*,
+   installed on this repo only. It is separate from the writer app, so a leaked
+   ArgoCD key can read manifests but never change what is deployed.
+2. Store its private key in AWS Secrets Manager.
+3. External Secrets syncs it into the `argocd` namespace as a repository
+   credentials Secret (label `argocd.argoproj.io/secret-type: repo-creds`)
+   holding `githubAppID`, `githubAppInstallationID` and `githubAppPrivateKey`.
+   ArgoCD picks it up automatically.
+
+The key never passes through Terraform state (ADR 0002), and the connection is
+declared in git rather than added by hand in the ArgoCD UI.
 
 ## Where to read next
 
