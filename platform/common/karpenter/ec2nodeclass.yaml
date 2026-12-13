@@ -6,6 +6,9 @@ metadata:
   name: default
   annotations:
     argocd.argoproj.io/sync-wave: "3"
+    # The CRD arrives with the Karpenter Application in wave -1 of this same
+    # sync. Without this, ArgoCD rejects the whole sync before it starts.
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   # AL2023 is the current default; AL2 reaches end of support and its node
   # bootstrap differs, which is one of the things the community EKS module

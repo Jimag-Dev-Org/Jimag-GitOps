@@ -9,7 +9,10 @@ kind: ClusterIssuer
 metadata:
   name: letsencrypt-staging
   annotations:
-    argocd.argoproj.io/sync-wave: "0"
+    # After cert-manager (wave -1), whose Application installs this CRD.
+    # Without SkipDryRun, ArgoCD rejects the whole sync before it starts.
+    argocd.argoproj.io/sync-wave: "3"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
   acme:
     server: https://acme-staging-v02.api.letsencrypt.org/directory
