@@ -1,21 +1,30 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: dev
+
 resources:
   - ../../base
   - configmap.yaml
-  - db-seed-job.yaml
   - external-secret-db.yaml
-  - serviceaccount.yaml
-  - hpa.yaml
-  - servicemonitor.yaml
-  - prometheusrule.yaml
+
+components:
+  - ../../components/observability
+  - ../../components/autoscaling
+  # Demo listings, dev only. See the component for why this must never run in
+  # production.
+  - ../../components/seed-demo
 
 patches:
-  - path: patch-env.yaml
+  - path: patch-deployment.yaml
+  - path: patch-serviceaccount.yaml
+
+# The single owner of the image tag. This is the field application CI bumps.
 images:
-  - name: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-dev-inventory-svc
-    newTag: dev-04603af85835b1e55fcf590c2264b05533730a00
-# Patches for dev-specific overrides (optional for now)
-# patches:
-#   - path: patch-env.yaml
+  # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc@sha256:... on deploy.
+  - name: inventory-svc
+    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc
+    newTag: unreleased
+  # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate@sha256:... on deploy.
+  - name: inventory-svc-migrate
+    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate
+    newTag: unreleased

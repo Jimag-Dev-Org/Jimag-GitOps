@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-config
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+data:
+  NODE_ENV: "production"
+  SITE_NAME: "Jimag Autos Marketplace"
+  INTERNAL_API_BASE: "http://inventory-svc.prod.svc.cluster.local/api"
+  IMAGE_ORIGIN: "https://images.jimagcars.com"
+  ADMIN_ENABLED: "false"

@@ -1,0 +1,32 @@
+# Cluster name, IRSA role and interruption queue are injected per environment.
+replicas: 2
+
+controller:
+  resources:
+    requests:
+      cpu: 200m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    release: kube-prometheus-stack
+
+# Karpenter must not schedule onto nodes it manages — if it did, it could evict
+# itself and then nothing is left to bring the replacement up.
+nodeSelector:
+  karpenter.sh/controller: "true"
+
+tolerations:
+  - key: CriticalAddonsOnly
+    operator: Exists
+
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: karpenter.sh/nodepool
+              operator: DoesNotExist

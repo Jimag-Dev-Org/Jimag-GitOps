@@ -1,0 +1,42 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-fluent-bit
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-for-fluent-bit
+      targetRevision: "0.1.34"
+      helm:
+        valueFiles:
+          - $values/platform/common/fluent-bit/values.yaml
+        parameters:
+          - name: 'cloudWatchLogs.region'
+            value: 'us-east-1'
+          - name: 'cloudWatchLogs.logGroupName'
+            value: '/aws/eks/jimag-prod/workloads'
+          - name: 'serviceAccount.annotations.eks\.amazonaws\.com/role-arn'
+            value: 'arn:aws:iam::329551316753:role/jimag-prod-fluent-bit'
+    - repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: logging
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

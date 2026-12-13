@@ -1,0 +1,81 @@
+# What Karpenter is allowed to provision.
+#
+# The AWS side — IAM, the node role, the interruption queue — is Terraform's
+# modules/karpenter. This is the policy: which instances, how long they live,
+# when they get consolidated away.
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: default
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
+spec:
+  template:
+    metadata:
+      labels:
+        provisioner: karpenter
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: default
+
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        # Families rather than sizes: Karpenter picks the cheapest instance that
+        # fits the pending pods, which is the point of using it.
+        - key: karpenter.k8s.aws/instance-category
+          operator: In
+          values: ["c", "m", "r"]
+        - key: karpenter.k8s.aws/instance-generation
+          operator: Gt
+          values: ["5"]
+        # Excludes nano/micro/small, which cannot hold a useful pod once the
+        # kubelet and CNI have taken their share.
+        - key: karpenter.k8s.aws/instance-size
+          operator: NotIn
+          values: ["nano", "micro", "small"]
+
+      # Nodes are replaced rather than patched. Long-lived nodes accumulate
+      # drift and miss AMI updates.
+      expireAfter: 720h
+
+      terminationGracePeriod: 5m
+
+  disruption:
+    # Consolidate empty AND underutilised nodes. WhenEmptyOrUnderutilized will
+    # move pods to pack them tighter; the PodDisruptionBudgets on both workloads
+    # are what stop that taking a service down.
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 1m
+    budgets:
+      # Never disrupt more than a tenth of nodes at once.
+      - nodes: "10%"
+      # And nothing at all during business hours, when someone would have to
+      # deal with the consequences.
+      - nodes: "0"
+        schedule: "0 9 * * mon-fri"
+        duration: 9h
+
+  # The spend ceiling. Karpenter stops launching nodes once its nodes add up to
+  # this, about $0.75/hour of on-demand at most, and pods past it stay Pending
+  # instead of costing money. Was 200 vCPU, which could bill ~$9/hour before
+  # anyone looked.
+  #
+  # Deliberately below peak demand: KEDA allows 20 inventory pods at 1 vCPU each
+  # plus 20 frontend at 0.5, so a load test will hit this. Pending pods with
+  # "all available instance types exceed limits" in the events mean the
+  # ceiling worked. Raise it per environment for real traffic.
+  limits:
+    cpu: "16"
+    memory: 64Gi
+
+  weight: 10

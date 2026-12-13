@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - rollout.yaml
+  - services.yaml
+  - analysistemplate.yaml
+
+# The base Deployment is kept, not deleted. workloadRef points the Rollout at it
+# as a pod-template source, so probes, resources and securityContext live in one
+# place. `scaleDown: never` in the Rollout stops the two fighting: Argo Rollouts
+# scales the Deployment to zero and runs the pods itself.
+patches:
+  - path: patch-scaledobject.yaml

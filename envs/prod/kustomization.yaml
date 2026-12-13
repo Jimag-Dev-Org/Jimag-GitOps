@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../projects
+  - namespaces.yaml
+  - repositories.yaml
+  - clustersecretstores.yaml
+
+  - apps.yaml
+  - ../../platform/common/karpenter
+  - platform/argo-rollouts.yaml
+  - platform/aws-load-balancer-controller.yaml
+  - platform/external-secrets.yaml
+  - platform/fluent-bit.yaml
+  - platform/karpenter.yaml
+  - platform/keda.yaml
+  - platform/kube-prometheus-stack.yaml
+  - platform/metrics-server.yaml
+
+patches:
+  - path: karpenter-nodeclass-patch.yaml

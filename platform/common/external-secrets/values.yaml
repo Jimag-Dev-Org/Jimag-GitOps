@@ -1,0 +1,30 @@
+installCRDs: true
+
+serviceAccount:
+  create: true
+  name: external-secrets
+  # IRSA role ARN is injected per environment — it contains the account ID and
+  # the environment prefix.
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 192Mi
+
+webhook:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+
+certController:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 64Mi

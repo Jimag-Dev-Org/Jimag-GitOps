@@ -1,0 +1,42 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: dev-karpenter
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: platform
+  sources:
+    - repoURL: public.ecr.aws/karpenter
+      chart: karpenter
+      targetRevision: "1.1.1"
+      helm:
+        valueFiles:
+          - $values/platform/common/karpenter/values.yaml
+        parameters:
+          - name: 'settings.clusterName'
+            value: 'jimag-dev-eks'
+          - name: 'settings.interruptionQueue'
+            value: 'jimag-dev-karpenter-interruption'
+          - name: 'serviceAccount.annotations.eks\.amazonaws\.com/role-arn'
+            value: 'arn:aws:iam::329551316753:role/jimag-dev-karpenter-controller'
+    - repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

@@ -1,0 +1,13 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: inventory-svc
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  # minAvailable rather than maxUnavailable: with KEDA scaling down to 2, a
+  # percentage-based budget can round to zero.
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: inventory-svc

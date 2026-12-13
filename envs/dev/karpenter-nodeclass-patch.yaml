@@ -1,0 +1,14 @@
+# Only the cluster name and node role differ between environments; the NodePool
+# policy in platform/common is shared.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: default
+spec:
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: jimag-dev-eks
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: jimag-dev-eks
+  role: jimag-dev-karpenter-node

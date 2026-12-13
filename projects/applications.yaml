@@ -1,0 +1,55 @@
+# Workloads. Deliberately narrower than the platform project: an application
+# should never be able to create a ClusterRole or a CRD.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: applications
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  description: Jimag Autos workloads — frontend and inventory-svc
+
+  sourceRepos:
+    - https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: dev
+    - server: https://kubernetes.default.svc
+      namespace: prod
+
+  # No cluster-scoped resources at all. A compromised application manifest
+  # cannot grant itself cluster-wide permissions.
+  clusterResourceWhitelist: []
+
+  namespaceResourceWhitelist:
+    - group: ''
+      kind: '*'
+    - group: apps
+      kind: '*'
+    - group: batch
+      kind: '*'
+    - group: networking.k8s.io
+      kind: '*'
+    - group: policy
+      kind: PodDisruptionBudget
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
+    - group: keda.sh
+      kind: '*'
+    - group: argoproj.io
+      kind: Rollout
+    - group: argoproj.io
+      kind: AnalysisTemplate
+    - group: monitoring.coreos.com
+      kind: '*'
+    - group: external-secrets.io
+      kind: ExternalSecret
+
+  # Stops a stray manifest deleting a namespace or a PVC on prune.
+  namespaceResourceBlacklist:
+    - group: ''
+      kind: Namespace
+    - group: ''
+      kind: PersistentVolumeClaim

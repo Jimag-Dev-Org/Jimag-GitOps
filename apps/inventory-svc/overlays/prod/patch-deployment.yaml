@@ -1,0 +1,21 @@
+# Only what differs from base. Probes, ports, resources and securityContext are
+# inherited — repeating them here would mean a base change silently never
+# reaching this environment.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: inventory-svc
+spec:
+  template:
+    spec:
+      containers:
+        - name: inventory-svc
+          envFrom:
+            - configMapRef:
+                name: inventory-svc-config
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-db-credentials
+                  key: DATABASE_URL

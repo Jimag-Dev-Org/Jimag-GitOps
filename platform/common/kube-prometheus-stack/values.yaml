@@ -1,0 +1,94 @@
+# Carried forward from the working Terraform helm_release, with the admin
+# password removed and retention made per-environment.
+
+prometheus:
+  prometheusSpec:
+    # The three settings that make ServiceMonitors work.
+    #
+    # Left at their default (true), Prometheus only discovers ServiceMonitors,
+    # PodMonitors and PrometheusRules carrying this chart's own release label.
+    # Anything created by another Application is silently ignored — no error,
+    # no warning, just a target that never appears.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    scrapeConfigSelectorNilUsesHelmValues: false
+
+    # Injects a namespace matcher into every rule and scrape config, scoped to
+    # the namespace the PrometheusRule or ServiceMonitor lives in.
+    #
+    # This is what stops a rule written as sum(rate(http_requests_total[5m]))
+    # aggregating across the whole cluster — the previous InventorySvcHigh5xxRate
+    # had exactly that bug and would fire on a 5xx from any workload anywhere.
+    # It also means one set of SLO rules works unchanged in dev and prod.
+    enforcedNamespaceLabel: namespace
+
+    retention: 15d
+    retentionSize: 8GB
+
+    resources:
+      requests:
+        cpu: 200m
+        memory: 1Gi
+      limits:
+        memory: 2Gi
+
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+
+alertmanager:
+  enabled: true
+  alertmanagerSpec:
+    resources:
+      requests:
+        cpu: 10m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+
+grafana:
+  enabled: true
+  service:
+    type: ClusterIP
+  # No adminPassword here. Populated by External Secrets from Secrets Manager —
+  # a literal in a public repository is a credential in a public repository.
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  sidecar:
+    dashboards:
+      enabled: true
+      # Any ConfigMap labelled grafana_dashboard is picked up, so dashboards are
+      # plain manifests in this repo rather than clicks in a UI.
+      label: grafana_dashboard
+      searchNamespace: ALL
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+
+kubeStateMetrics:
+  enabled: true
+nodeExporter:
+  enabled: true
+
+# The API server is managed by EKS and these scrape targets do not exist, so
+# without disabling them Prometheus reports permanently-failing targets and the
+# corresponding alerts fire forever.
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeEtcd:
+  enabled: false
+kubeProxy:
+  enabled: false

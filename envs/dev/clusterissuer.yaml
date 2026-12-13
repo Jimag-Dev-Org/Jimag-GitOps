@@ -1,0 +1,23 @@
+# Staging, not production.
+#
+# The file previously named ...-staging.yaml declared letsencrypt-prod against
+# the production ACME endpoint. Production Let's Encrypt limits duplicate
+# certificates to 5 per week, and a few teardown cycles of a dev environment
+# will exhaust that and block TLS for a week.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    # A role address, not a personal one — this repository is public.
+    email: platform@jimagcars.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: nginx

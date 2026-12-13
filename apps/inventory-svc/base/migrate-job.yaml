@@ -1,0 +1,49 @@
+# Schema migrations. Runs in EVERY environment, before the new version starts.
+#
+# A PreSync hook, not a plain Job: a Job's pod template is immutable, so a Job
+# with a fixed name fails on the second sync with a field-immutable error. The
+# hook is deleted and recreated each time instead.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: inventory-svc-migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  # Clean up after a successful run; failures are kept for inspection.
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: inventory-svc
+        job: migrate
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: migrate
+          # Separate image from the same commit: the Prisma CLI lives only here.
+          image: inventory-svc-migrate
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-db-credentials
+                  key: DATABASE_URL
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi

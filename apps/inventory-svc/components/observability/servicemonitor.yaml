@@ -1,0 +1,22 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: inventory-svc
+  labels:
+    app: inventory-svc
+    # Belt and braces. kube-prometheus-stack is configured with
+    # serviceMonitorSelectorNilUsesHelmValues: false so this label is not
+    # strictly required, but leaving it means the ServiceMonitor still works if
+    # that setting is ever reverted.
+    release: kube-prometheus-stack
+  annotations:
+    argocd.argoproj.io/sync-wave: "4"
+spec:
+  selector:
+    matchLabels:
+      app: inventory-svc
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 5s

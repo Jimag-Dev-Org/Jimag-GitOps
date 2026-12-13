@@ -1,0 +1,40 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prod-aws-load-balancer-controller
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  project: platform
+  sources:
+    - repoURL: https://aws.github.io/eks-charts
+      chart: aws-load-balancer-controller
+      targetRevision: "1.10.1"
+      helm:
+        valueFiles:
+          - $values/platform/prod/aws-load-balancer-controller/values.yaml
+        parameters:
+          - name: 'clusterName'
+            value: 'jimag-prod-eks'
+          - name: 'serviceAccount.annotations.eks\.amazonaws\.com/role-arn'
+            value: 'arn:aws:iam::329551316753:role/jimag-prod-alb-controller'
+    - repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: kube-system
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=false
+    retry:
+      limit: 5
+      backoff:
+        duration: 30s
+        factor: 2
+        maxDuration: 5m

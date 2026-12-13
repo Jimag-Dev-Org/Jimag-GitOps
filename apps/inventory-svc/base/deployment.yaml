@@ -4,20 +4,51 @@ metadata:
   name: inventory-svc
   labels:
     app: inventory-svc
+  annotations:
+    argocd.argoproj.io/sync-wave: "3"
 spec:
+  # Owned by KEDA. Set here only so a first apply has a value.
+  replicas: 2
   selector:
     matchLabels:
       app: inventory-svc
+  strategy:
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  minReadySeconds: 10
   template:
     metadata:
       labels:
         app: inventory-svc
     spec:
+      serviceAccountName: inventory-svc
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      # The ALB keeps sending traffic for a few seconds after a pod starts
+      # terminating. preStop holds SIGTERM back until it has stopped, then the
+      # app drains in-flight requests. Total must stay under the grace period.
+      terminationGracePeriodSeconds: 45
       containers:
         - name: inventory-svc
-          image: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-dev-inventory-svc:dev-placeholder
+          image: inventory-svc  # set per overlay by CI, pinned by digest
           imagePullPolicy: IfNotPresent
 
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 15
           ports:
             - name: http
               containerPort: 3001
@@ -46,10 +77,32 @@ spec:
             timeoutSeconds: 2
             failureThreshold: 3
 
+          # Measured, not guessed. Load testing one pod against 5000 rows:
+          #   0.5 CPU ->  33 rps, p95 796ms   (fails the 300ms SLO)
+          #   1.0 CPU ->  86 rps, p95 318ms   (at the SLO edge)
+          #   2.0 CPU -> 176 rps, p95 150ms
+          #
+          # One CPU is what the 300ms p95 SLO costs at ~100 rps. The request has
+          # to reflect that, because HPA computes CPU utilisation against the
+          # REQUEST — at the old 100m, actual usage of ~1000m reads as 1000%
+          # utilisation and any CPU trigger pins replicas to the maximum forever.
+          #
+          # Memory measured at 63MiB under load; the request is honest and the
+          # limit leaves room for heap growth.
+          #
+          # No CPU limit on purpose: a limit throttles rather than queues, which
+          # turns a busy pod into a slow one.
           resources:
             requests:
-              cpu: 100m
-              memory: 256Mi
+              cpu: "1"
+              memory: 128Mi
             limits:
-              cpu: 500m
               memory: 512Mi
+
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: tmp
+          emptyDir: {}

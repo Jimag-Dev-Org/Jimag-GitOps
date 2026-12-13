@@ -1,0 +1,52 @@
+# The two workloads. Their shape is genuinely identical — same overlay layout,
+# same project, same sync policy — so a generator earns its place here where it
+# did not for the platform add-ons.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: prod-apps
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  generators:
+    - list:
+        elements:
+          - name: frontend
+          - name: inventory-svc
+  template:
+    metadata:
+      name: 'prod-{{name}}'
+    spec:
+      project: applications
+      source:
+        repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
+        targetRevision: main
+        path: 'apps/{{name}}/overlays/prod'
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: prod
+      ignoreDifferences:
+        # KEDA owns the replica count. Without this ArgoCD fights the autoscaler
+        # forever, reverting every scale decision on the next sync.
+        - group: apps
+          kind: Deployment
+          jsonPointers:
+            - /spec/replicas
+        - group: argoproj.io
+          kind: Rollout
+          jsonPointers:
+            - /spec/replicas
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - RespectIgnoreDifferences=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 15s
+            factor: 2
+            maxDuration: 3m
