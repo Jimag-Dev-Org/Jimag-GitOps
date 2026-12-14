@@ -1,0 +1,22 @@
+# The default StorageClass. EKS no longer marks gp2 as default, so a
+# PersistentVolumeClaim without a class (Prometheus, Alertmanager) stays
+# Pending forever. Claims already waiting are assigned this class
+# retroactively once it exists.
+#
+# gp3 over gp2: 20% cheaper with a 3000 IOPS baseline at every size.
+# Encrypted with the account's aws/ebs key; moving to the environment CMK
+# needs a key-policy grant for the EBS CSI role (docs/known-gaps.md).
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "true"
+    argocd.argoproj.io/sync-wave: "-1"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+reclaimPolicy: Delete

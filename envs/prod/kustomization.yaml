@@ -9,6 +9,7 @@ resources:
 
   - apps.yaml
   - ../../platform/common/karpenter
+  - ../../platform/common/cluster-defaults
   - platform/argo-rollouts.yaml
   - platform/aws-load-balancer-controller.yaml
   - platform/external-secrets.yaml

@@ -10,6 +10,21 @@ metadata:
     pod-security.kubernetes.io/warn: restricted
   name: dev
 ---
+allowVolumeExpansion: true
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+    storageclass.kubernetes.io/is-default-class: "true"
+  name: gp3
+parameters:
+  encrypted: "true"
+  type: gp3
+provisioner: ebs.csi.aws.com
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+---
 apiVersion: v1
 kind: Secret
 metadata:
@@ -543,6 +558,44 @@ spec:
             namespace: external-secrets
       region: us-east-1
       service: SecretsManager
+---
+apiVersion: external-secrets.io/v1beta1
+kind: ExternalSecret
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "3"
+  name: grafana-admin
+  namespace: monitoring
+spec:
+  dataFrom:
+  - sourceRef:
+      generatorRef:
+        apiVersion: generators.external-secrets.io/v1alpha1
+        kind: Password
+        name: grafana-admin
+  refreshInterval: "0"
+  target:
+    name: grafana-admin
+    template:
+      data:
+        admin-password: '{{ .password }}'
+        admin-user: admin
+---
+apiVersion: generators.external-secrets.io/v1alpha1
+kind: Password
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+    argocd.argoproj.io/sync-wave: "3"
+  name: grafana-admin
+  namespace: monitoring
+spec:
+  allowRepeat: true
+  digits: 6
+  length: 32
+  noUpper: false
+  symbols: 0
 ---
 apiVersion: karpenter.k8s.aws/v1
 kind: EC2NodeClass
