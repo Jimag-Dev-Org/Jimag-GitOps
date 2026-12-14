@@ -3,20 +3,20 @@ kind: Kustomization
 namespace: dev
 
 resources:
-  - ../../base
-  - configmap.yaml
-  - ingress.yaml
+- ../../base
+- configmap.yaml
+- ingress.yaml
 
 components:
-  - ../../components/observability
-  - ../../components/autoscaling
-  - ../../components/canary
+- ../../components/observability
+- ../../components/autoscaling
+- ../../components/canary
 
 patches:
-  - path: patch-deployment.yaml
+- path: patch-deployment.yaml
 
-images:
   # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend@sha256:... on deploy.
-  - name: car-website-frontend
-    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend
-    newTag: unreleased
+images:
+- digest: sha256:f3530b992ac6f146249161c8d588e13b79a6e275e51f85e333ca36d25d734b4b
+  name: car-website-frontend
+  newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-car-website-frontend
