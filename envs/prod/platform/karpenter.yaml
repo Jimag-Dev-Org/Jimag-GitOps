@@ -10,7 +10,7 @@ spec:
   sources:
     - repoURL: public.ecr.aws/karpenter
       chart: karpenter
-      targetRevision: "1.1.1"
+      targetRevision: "1.8.7"
       helm:
         valueFiles:
           - $values/platform/common/karpenter/values.yaml

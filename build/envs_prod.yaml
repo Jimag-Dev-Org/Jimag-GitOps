@@ -300,7 +300,7 @@ spec:
       valueFiles:
       - $values/platform/common/karpenter/values.yaml
     repoURL: public.ecr.aws/karpenter
-    targetRevision: 1.1.1
+    targetRevision: 1.8.7
   - ref: values
     repoURL: https://github.com/Jimag-Dev-Org/Jimag-GitOps.git
     targetRevision: main
