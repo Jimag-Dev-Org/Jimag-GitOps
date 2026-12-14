@@ -9,6 +9,7 @@ resources:
   - clusterissuer.yaml
   - apps.yaml
   - ../../platform/common/karpenter
+  - ../../platform/common/cluster-defaults
   - platform/argo-rollouts.yaml
   - platform/cert-manager.yaml
   - platform/external-secrets.yaml
