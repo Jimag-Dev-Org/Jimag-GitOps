@@ -3,28 +3,28 @@ kind: Kustomization
 namespace: dev
 
 resources:
-  - ../../base
-  - configmap.yaml
-  - external-secret-db.yaml
+- ../../base
+- configmap.yaml
+- external-secret-db.yaml
 
-components:
-  - ../../components/observability
-  - ../../components/autoscaling
   # Demo listings, dev only. See the component for why this must never run in
   # production.
-  - ../../components/seed-demo
+components:
+- ../../components/observability
+- ../../components/autoscaling
+- ../../components/seed-demo
 
 patches:
-  - path: patch-deployment.yaml
-  - path: patch-serviceaccount.yaml
+- path: patch-deployment.yaml
+- path: patch-serviceaccount.yaml
 
 # The single owner of the image tag. This is the field application CI bumps.
-images:
   # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc@sha256:... on deploy.
-  - name: inventory-svc
-    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc
-    newTag: unreleased
   # CI rewrites this to 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate@sha256:... on deploy.
-  - name: inventory-svc-migrate
-    newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate
-    newTag: unreleased
+images:
+- digest: sha256:94244c3450a161c82e04a09f837f4d324cfdc84881e5d203d9498eb9730cb8d4
+  name: inventory-svc
+  newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc
+- digest: sha256:802f61398b8f16ad4f7fecd66f6e50fe3a8bd16e1f48d3f005f5d72724a4a608
+  name: inventory-svc-migrate
+  newName: 329551316753.dkr.ecr.us-east-1.amazonaws.com/jimag-inventory-svc-migrate
