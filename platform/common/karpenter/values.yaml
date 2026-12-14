@@ -30,3 +30,11 @@ affinity:
         - matchExpressions:
             - key: karpenter.sh/nodepool
               operator: DoesNotExist
+
+# Pinned, not derived from the release name. ArgoCD uses the Application name
+# (dev-karpenter, prod-karpenter) as the Helm release, so the chart's default
+# would be "<env>-karpenter", while the IAM role in Terraform
+# (modules/karpenter) trusts only system:serviceaccount:kube-system:karpenter.
+# A mismatch fails AssumeRoleWithWebIdentity and Karpenter crash-loops.
+serviceAccount:
+  name: karpenter
